@@ -3,9 +3,9 @@
 ## 1. Lab lead: send the access requests
 Drafts are in `docs/access-requests.md`. Record the answers in the provenance table in `seeds/README.md`. If a provider forbids even hashed public monitoring, that list is not used.
 
-## 2. Lab lead: approve going public
-1. Create the public repo `horkosresearch/slopsquat-watch` and push this code. Claude can do it once you say so.
-2. Add the repository secrets:
+## 2. Lab lead: finish setting up GitHub
+1. Done 2026-12-01: public repo https://github.com/HorkosResearch/slopsquat-watch created and pushed.
+2. Add the repository secrets (Settings → Secrets and variables → Actions):
    - `NAME_HASH_KEY` and `SEED_PASSPHRASE`. Generate each with:
      ```
      python -c "import secrets; print(secrets.token_urlsafe(32))"

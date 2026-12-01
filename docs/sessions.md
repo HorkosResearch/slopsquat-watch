@@ -39,8 +39,10 @@
   - `esbuild` correctly triggers `NPM_INSTALL_SCRIPT` (a legitimate postinstall, which shows flags are prompts for review, not verdicts);
   - the others are clean.
 
+**Published:** the lab lead approved, and the public repo https://github.com/HorkosResearch/slopsquat-watch was created and `main` pushed. The `weekly-check` workflow is registered.
+
 **Not done:**
-- No GitHub repo created and nothing pushed or committed.
+- Repository secrets not yet added.
 - Workflow not yet run on GitHub.
 - No seed list.
 - No reference set for `DESCRIPTION_CLONE`.

@@ -1,0 +1,96 @@
+# Weekly longitudinal check. Tests run first; data is committed back every run
+# (which also keeps GitHub from disabling the schedule after 60 days of inactivity).
+#
+# Repository secrets:
+#   NAME_HASH_KEY     key for HMAC name/maintainer ids (required)
+#   SEED_PASSPHRASE   passphrase of seeds/seed-<version>.json.gpg (required once a seed is frozen)
+#   HEALTHCHECKS_URL  healthchecks.io ping URL (optional; pings are skipped if unset)
+name: weekly-check
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays 06:17 UTC (off the hour to avoid the top-of-hour Actions rush)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-check
+  cancel-in-progress: false
+
+env:
+  SEED_VERSION: v1          # changing this is a research decision: commit it deliberately
+  PYTHONPATH: src
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ping healthchecks (start)
+        env:
+          HC: ${{ secrets.HEALTHCHECKS_URL }}
+        run: if [ -n "$HC" ]; then curl -fsS -m 10 --retry 3 "$HC/start" > /dev/null || true; fi
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Decrypt seed list (to runner temp, never into the repo)
+        id: seed
+        env:
+          SEED_PASSPHRASE: ${{ secrets.SEED_PASSPHRASE }}
+        run: |
+          enc="seeds/seed-${SEED_VERSION}.json.gpg"
+          if [ -f "$enc" ]; then
+            printf '%s' "$SEED_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+              --output "$RUNNER_TEMP/seed.json" --decrypt "$enc"
+            echo "args=--seed $RUNNER_TEMP/seed.json --manifest seeds/seed-${SEED_VERSION}.manifest.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "No frozen seed for ${SEED_VERSION}; recording an empty run."
+            echo "args=--no-seed" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Weekly check
+        id: check
+        env:
+          NAME_HASH_KEY: ${{ secrets.NAME_HASH_KEY }}
+        run: python -m slopsquat_watch check ${{ steps.seed.outputs.args }} --data-dir data
+
+      - name: Delete decrypted seed
+        if: always()
+        run: rm -f "$RUNNER_TEMP/seed.json"
+
+      - name: Verify append-only (no existing data file changed or deleted)
+        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        run: |
+          changed=$(git status --porcelain -- data | grep -v '^??' || true)
+          if [ -n "$changed" ]; then echo "Existing data was modified:"; echo "$changed"; exit 1; fi
+
+      - name: Commit results
+        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "data: weekly run $(date -u +%Y-%m-%d)"
+          git push
+
+      - name: Ping healthchecks (success)
+        if: success()
+        env:
+          HC: ${{ secrets.HEALTHCHECKS_URL }}
+        run: if [ -n "$HC" ]; then curl -fsS -m 10 --retry 3 "$HC" > /dev/null; fi
+
+      - name: Ping healthchecks (failure)
+        if: failure()
+        env:
+          HC: ${{ secrets.HEALTHCHECKS_URL }}
+        run: if [ -n "$HC" ]; then curl -fsS -m 10 --retry 3 "$HC/fail" > /dev/null || true; fi

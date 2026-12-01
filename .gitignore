@@ -1,0 +1,9 @@
+# Plain-text seed lists and anything derived from them never enter git.
+private/
+*.plain.json
+seed.json
+*.csv
+
+__pycache__/
+*.pyc
+.venv/
